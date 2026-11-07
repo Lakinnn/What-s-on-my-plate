@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3eb">
+  <meta name="description" content="A calm little place to keep track of what's on your plate.">
+  <title>What's on my plate?</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="What's on my plate home">
+        <span class="brand-mark">✳</span>
+        <span>what's on <strong>my plate</strong></span>
+      </a>
+      <div class="top-actions">
+        <button class="icon-button" id="installBtn" hidden title="Install app">＋ Install</button>
+        <button class="icon-button" id="exportBtn" title="Export a backup">↓ Backup</button>
+        <label class="icon-button file-label" title="Restore a backup">↑ Restore
+          <input type="file" id="importInput" accept="application/json,.json" hidden>
+        </label>
+      </div>
+    </header>
+
+    <main>
+      <section class="welcome">
+        <div>
+          <p class="eyebrow" id="todayLabel">YOUR LITTLE COMMAND CENTRE</p>
+          <h1>What's on your plate<span>?</span></h1>
+          <p class="subheading">One thing at a time. Keep the important things in sight.</p>
+        </div>
+        <div class="plate-art" aria-hidden="true"><span>🍽️</span></div>
+      </section>
+
+      <section class="stats-grid" aria-label="Your progress">
+        <article class="stat-card"><span class="stat-icon">📌</span><span class="stat-number" id="totalCount">0</span><span class="stat-label">On your plate</span></article>
+        <article class="stat-card"><span class="stat-icon">⚡</span><span class="stat-number" id="activeCount">0</span><span class="stat-label">In progress</span></article>
+        <article class="stat-card"><span class="stat-icon">✓</span><span class="stat-number" id="doneCount">0</span><span class="stat-label">Completed</span></article>
+        <article class="stat-card"><span class="stat-icon">🌱</span><span class="stat-number" id="progressPercent">0%</span><span class="stat-label">Overall progress</span></article>
+      </section>
+
+      <section class="toolbar">
+        <div class="view-tabs" role="tablist" aria-label="Planning view">
+          <button class="view-tab active" data-view="all" role="tab" aria-selected="true">All plans</button>
+          <button class="view-tab" data-view="year" role="tab">Yearly</button>
+          <button class="view-tab" data-view="month" role="tab">Monthly</button>
+          <button class="view-tab" data-view="week" role="tab">Weekly</button>
+          <button class="view-tab" data-view="day" role="tab">Daily</button>
+        </div>
+        <button class="primary-button" id="addPlanBtn"><span>＋</span> Add to my plate</button>
+      </section>
+
+      <section class="filter-row">
+        <label class="search-box">⌕ <input id="searchInput" type="search" placeholder="Find a plan..."></label>
+        <select id="categoryFilter" aria-label="Filter by category">
+          <option value="all">All categories</option>
+          <option>University</option><option>Assignment</option><option>Exam</option>
+          <option>Club</option><option>Telegram</option><option>Weekend class</option>
+          <option>Deen</option><option>Personal</option><option>Other</option>
+        </select>
+        <select id="statusFilter" aria-label="Filter by status">
+          <option value="all">All statuses</option>
+          <option>Planned</option><option>In Progress</option><option>Completed</option>
+          <option>Missed</option><option>Rescheduled</option>
+        </select>
+      </section>
+
+      <section class="plans-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">YOUR SPACE</p><h2 id="listTitle">Everything on your plate</h2></div>
+          <span class="result-count" id="resultCount">0 plans</span>
+        </div>
+        <div class="plans-list" id="plansList"></div>
+        <div class="empty-state" id="emptyState">
+          <div class="empty-emoji">🥗</div>
+          <h3>Your plate is clear.</h3>
+          <p>Add your first plan, big or small. You don't have to figure everything out today.</p>
+          <button class="primary-button" id="emptyAddBtn">＋ Add your first plan</button>
+        </div>
+      </section>
+      <footer><span>Made for a life with many plates to balance.</span><span>✳ What's on my plate</span></footer>
+    </main>
+  </div>
+
+  <dialog id="planDialog">
+    <form id="planForm" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">MAKE IT VISIBLE</p><h2 id="dialogTitle">Add to my plate</h2></div><button type="button" class="close-button" id="closeDialog" aria-label="Close">×</button></div>
+      <input type="hidden" id="planId">
+      <label class="field">What needs to be done? <input id="planTitle" maxlength="120" required placeholder="e.g. Revise binary search"></label>
+      <div class="field-grid">
+        <label class="field">Planning level
+          <select id="planLevel"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="year">Yearly</option></select>
+        </label>
+        <label class="field">Category
+          <select id="planCategory"><option>University</option><option>Assignment</option><option>Exam</option><option>Club</option><option>Telegram</option><option>Weekend class</option><option>Deen</option><option>Personal</option><option>Other</option></select>
+        </label>
+      </div>
+      <div class="field-grid">
+        <label class="field">Date / period <input id="planDate" type="date" required></label>
+        <label class="field">Status
+          <select id="planStatus"><option>Planned</option><option>In Progress</option><option>Completed</option><option>Missed</option><option>Rescheduled</option></select>
+        </label>
+      </div>
+      <label class="field">A little note (optional) <textarea id="planNotes" rows="3" maxlength="500" placeholder="Details, links, reminders, or the next small step..."></textarea></label>
+      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelDialog">Cancel</button><button type="submit" class="primary-button">Save plan</button></div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+        </html>
