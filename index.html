@@ -1,115 +1,15 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f3eb">
-  <meta name="description" content="A calm little place to keep track of what's on your plate.">
-  <title>What's on my plate?</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <div class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="What's on my plate home">
-        <span class="brand-mark">✳</span>
-        <span>what's on <strong>my plate</strong></span>
-      </a>
-      <div class="top-actions">
-        <button class="icon-button" id="installBtn" hidden title="Install app">＋ Install</button>
-        <button class="icon-button" id="exportBtn" title="Export a backup">↓ Backup</button>
-        <label class="icon-button file-label" title="Restore a backup">↑ Restore
-          <input type="file" id="importInput" accept="application/json,.json" hidden>
-        </label>
-      </div>
-    </header>
-
-    <main>
-      <section class="welcome">
-        <div>
-          <p class="eyebrow" id="todayLabel">YOUR LITTLE COMMAND CENTRE</p>
-          <h1>What's on your plate<span>?</span></h1>
-          <p class="subheading">One thing at a time. Keep the important things in sight.</p>
-        </div>
-        <div class="plate-art" aria-hidden="true"><span>🍽️</span></div>
-      </section>
-
-      <section class="stats-grid" aria-label="Your progress">
-        <article class="stat-card"><span class="stat-icon">📌</span><span class="stat-number" id="totalCount">0</span><span class="stat-label">On your plate</span></article>
-        <article class="stat-card"><span class="stat-icon">⚡</span><span class="stat-number" id="activeCount">0</span><span class="stat-label">In progress</span></article>
-        <article class="stat-card"><span class="stat-icon">✓</span><span class="stat-number" id="doneCount">0</span><span class="stat-label">Completed</span></article>
-        <article class="stat-card"><span class="stat-icon">🌱</span><span class="stat-number" id="progressPercent">0%</span><span class="stat-label">Overall progress</span></article>
-      </section>
-
-      <section class="toolbar">
-        <div class="view-tabs" role="tablist" aria-label="Planning view">
-          <button class="view-tab active" data-view="all" role="tab" aria-selected="true">All plans</button>
-          <button class="view-tab" data-view="year" role="tab">Yearly</button>
-          <button class="view-tab" data-view="month" role="tab">Monthly</button>
-          <button class="view-tab" data-view="week" role="tab">Weekly</button>
-          <button class="view-tab" data-view="day" role="tab">Daily</button>
-        </div>
-        <button class="primary-button" id="addPlanBtn"><span>＋</span> Add to my plate</button>
-      </section>
-
-      <section class="filter-row">
-        <label class="search-box">⌕ <input id="searchInput" type="search" placeholder="Find a plan..."></label>
-        <select id="categoryFilter" aria-label="Filter by category">
-          <option value="all">All categories</option>
-          <option>University</option><option>Assignment</option><option>Exam</option>
-          <option>Club</option><option>Telegram</option><option>Weekend class</option>
-          <option>Deen</option><option>Personal</option><option>Other</option>
-        </select>
-        <select id="statusFilter" aria-label="Filter by status">
-          <option value="all">All statuses</option>
-          <option>Planned</option><option>In Progress</option><option>Completed</option>
-          <option>Missed</option><option>Rescheduled</option>
-        </select>
-      </section>
-
-      <section class="plans-section">
-        <div class="section-heading">
-          <div><p class="eyebrow">YOUR SPACE</p><h2 id="listTitle">Everything on your plate</h2></div>
-          <span class="result-count" id="resultCount">0 plans</span>
-        </div>
-        <div class="plans-list" id="plansList"></div>
-        <div class="empty-state" id="emptyState">
-          <div class="empty-emoji">🥗</div>
-          <h3>Your plate is clear.</h3>
-          <p>Add your first plan, big or small. You don't have to figure everything out today.</p>
-          <button class="primary-button" id="emptyAddBtn">＋ Add your first plan</button>
-        </div>
-      </section>
-      <footer><span>Made for a life with many plates to balance.</span><span>✳ What's on my plate</span></footer>
-    </main>
-  </div>
-
-  <dialog id="planDialog">
-    <form id="planForm" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow">MAKE IT VISIBLE</p><h2 id="dialogTitle">Add to my plate</h2></div><button type="button" class="close-button" id="closeDialog" aria-label="Close">×</button></div>
-      <input type="hidden" id="planId">
-      <label class="field">What needs to be done? <input id="planTitle" maxlength="120" required placeholder="e.g. Revise binary search"></label>
-      <div class="field-grid">
-        <label class="field">Planning level
-          <select id="planLevel"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="year">Yearly</option></select>
-        </label>
-        <label class="field">Category
-          <select id="planCategory"><option>University</option><option>Assignment</option><option>Exam</option><option>Club</option><option>Telegram</option><option>Weekend class</option><option>Deen</option><option>Personal</option><option>Other</option></select>
-        </label>
-      </div>
-      <div class="field-grid">
-        <label class="field">Date / period <input id="planDate" type="date" required></label>
-        <label class="field">Status
-          <select id="planStatus"><option>Planned</option><option>In Progress</option><option>Completed</option><option>Missed</option><option>Rescheduled</option></select>
-        </label>
-      </div>
-      <label class="field">A little note (optional) <textarea id="planNotes" rows="3" maxlength="500" placeholder="Details, links, reminders, or the next small step..."></textarea></label>
-      <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelDialog">Cancel</button><button type="submit" class="primary-button">Save plan</button></div>
-    </form>
-  </dialog>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js"></script>
-</body>
-        </html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f2eb"><title>What's on my plate?</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="styles.css"></head><body><div class="wrap">
+<header><a class="brand" href="#">✳ what's on <b>my plate</b></a><div><button id="backup">↓ Backup</button><label class="filebtn">↑ Restore<input id="restore" type="file" accept=".json" hidden></label><button id="pasteOpen">Paste backup</button></div></header>
+<section class="hero"><div><small>YOUR SPACE, YOUR PACE</small><h1>What's on <i>my plate?</i></h1><p>Make room for what matters. One plan, one page at a time.</p></div><div class="seal">✳<small>PLAN · DO · REFLECT</small></div></section>
+<nav><button class="tab active" data-tab="plate">▦ My Plate</button><button class="tab" data-tab="wiki">✎ WikiLy <small>your journal</small></button></nav>
+<section id="plate"><div class="stats"><div><small>ON YOUR PLATE</small><b id="total">0</b></div><div><small>IN PROGRESS</small><b id="active">0</b></div><div><small>COMPLETED</small><b id="done">0</b></div><div><small>PROGRESS</small><b id="percent">0%</b></div></div>
+<div class="bar"><div><small>YOUR PLANS</small><h2>Keep it moving.</h2></div><button class="primary" id="addPlan">＋ Add a plan</button></div>
+<div class="filters"><div id="views"><button class="chosen" data-view="all">All</button><button data-view="year">Yearly</button><button data-view="month">Monthly</button><button data-view="week">Weekly</button><button data-view="day">Daily</button></div><input id="planSearch" placeholder="Search plans…"><select id="cat"><option value="all">All categories</option><option>University</option><option>Assignment</option><option>Exam</option><option>Club</option><option>Telegram</option><option>Weekend class</option><option>Deen</option><option>Personal</option><option>Other</option></select><select id="status"><option value="all">All statuses</option><option>Planned</option><option>In Progress</option><option>Completed</option><option>Missed</option><option>Rescheduled</option></select></div>
+<h3 id="planHeading">Everything on your plate</h3><div id="plans"></div><div id="planEmpty" class="empty" hidden><h3>Your plate is clear 🌿</h3><p>Add a plan whenever something deserves a place here.</p></div></section>
+<section id="wiki" hidden><div class="bar"><div><small>YOUR PERSONAL ARCHIVE</small><h2>WikiLy <i>✎</i></h2><p>Thoughts, moments, memories — written your way.</p></div><button class="primary" id="newEntry">＋ New entry</button></div>
+<div class="warning"><b>◈ Local journal — privacy note</b><p>Entries are saved in this browser on this device. This version has no password, encryption or cloud sync. Anyone with access to this browser/device may be able to access them. Avoid highly sensitive writing until secure storage is added.</p></div>
+<div class="filters"><input id="journalSearch" placeholder="Search your pages…"><select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option></select></div><div id="entries" class="entries"></div><div id="journalEmpty" class="empty"><h3>Your pages begin here 📖</h3><p>No prompts. No pressure. Just a blank page whenever you need one.</p><button class="primary" id="firstEntry">＋ Write your first entry</button></div></section>
+<footer>What's on my plate · WikiLy <span>Plan gently. Reflect freely.</span></footer></div>
+<dialog id="planModal"><form id="planForm"><div class="modalhead"><h2 id="planModalTitle">Add a plan</h2><button type="button" class="x" data-close="planModal">×</button></div><input id="pid" type="hidden"><label>Plan title<input id="ptitle" required maxlength="140"></label><div class="two"><label>Level<select id="plevel"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="year">Yearly</option></select></label><label>Category<select id="pcat"><option>University</option><option>Assignment</option><option>Exam</option><option>Club</option><option>Telegram</option><option>Weekend class</option><option>Deen</option><option>Personal</option><option>Other</option></select></label></div><div class="two"><label>Date<input id="pdate" type="date" required></label><label>Status<select id="pstatus"><option>Planned</option><option>In Progress</option><option>Completed</option><option>Missed</option><option>Rescheduled</option></select></label></div><label>Notes<textarea id="pnotes" rows="3"></textarea></label><div class="actions"><button type="button" data-close="planModal">Cancel</button><button class="primary">Save plan</button></div></form></dialog>
+<dialog id="journalModal"><form id="journalForm"><div class="modalhead"><div><small> A PAGE OF YOUR OWN</small><h2 id="journalModalTitle">New WikiLy entry</h2></div><button type="button" class="x" data-close="journalModal">×</button></div><input id="jid" type="hidden"><label>Title<input id="jtitle" maxlength="140" placeholder="Give this page a name…"></label><div class="two"><label>Date<input id="jdate" type="date" required></label><label>Background<select id="theme"><option value="paper">Warm paper</option><option value="sage">Soft sage</option><option value="lilac">Quiet lilac</option><option value="sunset">Evening glow</option><option value="night">Midnight ink</option></select></label></div><label>Your page<textarea id="body" class="writing" rows="12" placeholder="Start anywhere. This space is yours…"></textarea></label><label>Attach pictures<input id="photos" type="file" accept="image/*" multiple></label><div id="photoPreview" class="photos"></div><label>Connect plans (optional)<select id="links" multiple size="4"></select><small>Optional: connect this page to plans from My Plate.</small></label><p class="hint">Images are resized before saving. Large journals or many pictures may fill browser storage. Tap Save entry when you're ready.</p><div class="actions"><button type="button" data-close="journalModal">Cancel</button><button class="primary">Save entry</button></div></form></dialog>
+<dialog id="pasteModal"><form id="pasteForm"><div class="modalhead"><h2>Paste a backup</h2><button type="button" class="x" data-close="pasteModal">×</button></div><p>Paste your complete JSON backup below. Restoring replaces current local data.</p><textarea id="backupText" rows="10" required placeholder='{"plans":[...],"journals":[...]}'></textarea><div class="actions"><button type="button" data-close="pasteModal">Cancel</button><button class="primary">Restore</button></div></form></dialog><div id="toast"></div><script src="app.js"></script></body></html>
