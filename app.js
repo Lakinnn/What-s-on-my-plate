@@ -1,173 +1,37 @@
-const STORAGE_KEY = "whatsOnMyPlate.v1";
-const $ = (id) => document.getElementById(id);
-const today = new Date();
-const isoToday = localDate(today);
-let plans = loadPlans();
-let currentView = "all";
-let deferredInstallPrompt = null;
-
-function localDate(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth()+1).padStart(2,"0");
-  const d = String(date.getDate()).padStart(2,"0");
-  return `${y}-${m}-${d}`;
-}
-function loadPlans() {
-  try { const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(saved) ? saved : []; }
-  catch { return []; }
-}
-function savePlans() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(plans));
-  render();
-}
-function uid() { return (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`); }
-function dateLabel(value, level) {
-  if (!value) return "";
-  if (level === "year") return value.slice(0,4);
-  if (level === "month") {
-    const [y,m] = value.split("-");
-    return new Date(Number(y),Number(m)-1,1).toLocaleDateString(undefined,{month:"long",year:"numeric"});
-  }
-  const d = new Date(`${value}T00:00:00`);
-  return d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
-}
-function weekStart(date) {
-  const d = new Date(date); d.setHours(0,0,0,0);
-  const day = d.getDay(); d.setDate(d.getDate() - ((day + 6) % 7)); return d;
-}
-function inCurrentView(plan) {
-  const d = plan.date || "";
-  if (currentView === "all") return true;
-  if (currentView === "year") return plan.level === "year" ? d.slice(0,4) === String(today.getFullYear()) : d.slice(0,4) === String(today.getFullYear());
-  if (currentView === "month") return d.slice(0,7) === isoToday.slice(0,7);
-  if (currentView === "day") return d === isoToday;
-  if (currentView === "week") {
-    const start = weekStart(today); const end = new Date(start); end.setDate(end.getDate()+6);
-    const target = new Date(`${d.length===4?d+"-01-01":d.length===7?d+"-01":d}T00:00:00`);
-    return !Number.isNaN(target.getTime()) && target >= start && target <= end;
-  }
-  return true;
-}
-function filteredPlans() {
-  const query = $("searchInput").value.trim().toLowerCase();
-  const category = $("categoryFilter").value;
-  const status = $("statusFilter").value;
-  return plans.filter(p => inCurrentView(p))
-    .filter(p => category === "all" || p.category === category)
-    .filter(p => status === "all" || p.status === status)
-    .filter(p => !query || `${p.title} ${p.notes||""} ${p.category}`.toLowerCase().includes(query))
-    .sort((a,b) => (a.date||"").localeCompare(b.date||"") || (b.createdAt||0)-(a.createdAt||0));
-}
-function escapeHTML(value="") {
-  return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-function render() {
-  $("totalCount").textContent = plans.length;
-  $("activeCount").textContent = plans.filter(p=>p.status==="In Progress").length;
-  $("doneCount").textContent = plans.filter(p=>p.status==="Completed").length;
-  $("progressPercent").textContent = `${plans.length ? Math.round(plans.filter(p=>p.status==="Completed").length/plans.length*100) : 0}%`;
-  const names = {all:"Everything on your plate",year:"This year's plate",month:"This month's plate",week:"This week's plate",day:"Today's plate"};
-  $("listTitle").textContent = names[currentView];
-  const list = filteredPlans();
-  $("resultCount").textContent = `${list.length} ${list.length===1?"plan":"plans"}`;
-  $("plansList").innerHTML = list.map(p => `
-    <article class="plan-card ${p.status==="Completed"?"completed":""}">
-      <span class="plan-accent"></span>
-      <div class="plan-main">
-        <div class="plan-topline"><span class="plan-title">${escapeHTML(p.title)}</span><span class="pill status-${p.status.toLowerCase().replaceAll(" ","-")}">${escapeHTML(p.status)}</span></div>
-        <div class="plan-meta"><span>◷ ${escapeHTML(dateLabel(p.date,p.level))}</span><span>▦ ${escapeHTML(p.level[0].toUpperCase()+p.level.slice(1))}</span><span>• ${escapeHTML(p.category)}</span></div>
-        ${p.notes ? `<p class="plan-notes">${escapeHTML(p.notes)}</p>` : ""}
-      </div>
-      <div class="plan-actions">
-        <button class="small-button" data-action="edit" data-id="${escapeHTML(p.id)}">Edit</button>
-        <button class="small-button" data-action="delete" data-id="${escapeHTML(p.id)}">Delete</button>
-      </div>
-    </article>`).join("");
-  $("emptyState").classList.toggle("show", list.length===0);
-  $("plansList").style.display = list.length ? "grid" : "none";
-}
-function openDialog(plan=null) {
-  $("planForm").reset();
-  $("planId").value = plan?.id || "";
-  $("dialogTitle").textContent = plan ? "Edit your plan" : "Add to my plate";
-  $("planTitle").value = plan?.title || "";
-  $("planLevel").value = plan?.level || "day";
-  $("planCategory").value = plan?.category || "University";
-  $("planDate").value = plan?.date || isoToday;
-  $("planStatus").value = plan?.status || "Planned";
-  $("planNotes").value = plan?.notes || "";
-  $("planDialog").showModal();
-  $("planTitle").focus();
-}
-function closeDialog() { $("planDialog").close(); }
-function toast(message) {
-  $("toast").textContent = message; $("toast").classList.add("show");
-  setTimeout(()=>$("toast").classList.remove("show"),2300);
-}
-function saveForm(event) {
-  event.preventDefault();
-  const id = $("planId").value;
-  const old = plans.find(p=>p.id===id);
-  const plan = {
-    id: id || uid(), title: $("planTitle").value.trim(), level: $("planLevel").value,
-    category: $("planCategory").value, date: $("planDate").value,
-    status: $("planStatus").value, notes: $("planNotes").value.trim(),
-    createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()
-  };
-  if (!plan.title || !plan.date) return;
-  plans = id ? plans.map(p=>p.id===id?plan:p) : [plan,...plans];
-  localStorage.setItem(STORAGE_KEY,JSON.stringify(plans));
-  closeDialog(); render(); toast(id ? "Plan updated." : "Added to your plate.");
-}
-function exportBackup() {
-  const data = {app:"What's on my plate",version:1,exportedAt:new Date().toISOString(),plans};
-  const blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
-  const url = URL.createObjectURL(blob); const a = document.createElement("a");
-  a.href=url; a.download=`whats-on-my-plate-backup-${isoToday}.json`; a.click(); URL.revokeObjectURL(url);
-  toast("Backup downloaded.");
-}
-function importBackup(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(reader.result);
-      const incoming = Array.isArray(parsed) ? parsed : parsed.plans;
-      if (!Array.isArray(incoming) || !incoming.every(p=>p && typeof p.title==="string" && p.date)) throw new Error("Invalid backup");
-      if (!confirm(`Restore ${incoming.length} plans? This replaces the plans currently saved in this browser.`)) return;
-      plans = incoming; savePlans(); toast("Backup restored.");
-    } catch { alert("That file doesn't look like a valid What's on my plate backup."); }
-    $("importInput").value = "";
-  };
-  reader.readAsText(file);
-}
-$("todayLabel").textContent = today.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"}).toUpperCase();
-$("addPlanBtn").addEventListener("click",()=>openDialog());
-$("emptyAddBtn").addEventListener("click",()=>openDialog());
-$("closeDialog").addEventListener("click",closeDialog);
-$("cancelDialog").addEventListener("click",closeDialog);
-$("planForm").addEventListener("submit",saveForm);
-document.querySelectorAll(".view-tab").forEach(btn=>btn.addEventListener("click",()=>{
-  currentView=btn.dataset.view;
-  document.querySelectorAll(".view-tab").forEach(b=>{b.classList.toggle("active",b===btn);b.setAttribute("aria-selected",String(b===btn));});
-  render();
-}));
-["searchInput","categoryFilter","statusFilter"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",render));
-$("plansList").addEventListener("click",event=>{
-  const btn=event.target.closest("button[data-action]"); if(!btn)return;
-  const plan=plans.find(p=>p.id===btn.dataset.id); if(!plan)return;
-  if(btn.dataset.action==="edit") openDialog(plan);
-  if(btn.dataset.action==="delete" && confirm(`Delete "${plan.title}"?`)) {plans=plans.filter(p=>p.id!==plan.id);savePlans();toast("Plan deleted.");}
-});
-$("exportBtn").addEventListener("click",exportBackup);
-$("importInput").addEventListener("change",e=>{if(e.target.files[0])importBackup(e.target.files[0]);});
-window.addEventListener("beforeinstallprompt",event=>{
-  event.preventDefault();deferredInstallPrompt=event;$("installBtn").hidden=false;
-});
-$("installBtn").addEventListener("click",async()=>{
-  if(!deferredInstallPrompt)return;deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;deferredInstallPrompt=null;$("installBtn").hidden=true;
-});
-if("serviceWorker" in navigator && location.protocol!=="file:") {
-  window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("PWA offline setup:",err)));
-}
-render();
+const $=id=>document.getElementById(id),KEY="plateWiki.v1",seed=[{"id":"d7d1705d-e730-4506-8788-6f213f0d899e","title":"retainer at nesri","level":"day","category":"Personal","date":"2026-11-23","status":"Planned","notes":"begize lhidd","createdAt":0,"updatedAt":0},{"id":"a93888f6-415a-4e49-8d2d-a05521e04852","title":"buying dresses and hijab Insha'Allah","level":"month","category":"Personal","date":"2026-11-21","status":"Planned","notes":"gotta wear new clothes Insha'Allah","createdAt":0,"updatedAt":0},{"id":"5beac18f-5327-408b-8df0-fefaf7cccffd","title":"Hijabi coder","level":"week","category":"University","date":"2026-11-21","status":"In Progress","notes":"Plot something , make it real and post it","createdAt":0,"updatedAt":0},{"id":"d8bd6446-de32-45b7-b9d1-81a1d207ca91","title":"C Fun trip","level":"week","category":"University","date":"2026-12-02","status":"Planned","notes":"Plan all steps with mates and make it happen Insha'Allah","createdAt":0,"updatedAt":0},{"id":"9c7008c0-d392-4583-afe0-8c394266fed1","title":"ip exam preparation","level":"day","category":"University","date":"2026-11-19","status":"Completed","notes":"Ip dfn Insha'Allah, start tnat","createdAt":0,"updatedAt":0},{"id":"4aae67fb-3bdc-413d-9f13-0b841fed4637","title":"Study DSA, OOP, SAM, IP and COA","level":"day","category":"University","date":"2026-11-10","status":"In Progress","notes":"Be consistent and start small keza at time of exams we'll chill Insha'Allah","createdAt":0,"updatedAt":0},{"id":"7cc65e4a-5047-4d4c-828b-1ad25d31a4d7","title":"AASTU Gebeya","level":"day","category":"Assignment","date":"2026-11-10","status":"In Progress","notes":"Yefetene Css and Html asamro commit","createdAt":0,"updatedAt":0},{"id":"1e118bae-c5a9-43d6-a5ee-ab062fa75f51","title":"Ras Game OOP","level":"day","category":"Assignment","date":"2026-11-10","status":"In Progress","notes":"OOP yabede game on hand after a week from today","createdAt":0,"updatedAt":0},{"id":"f17b0a8b-7516-4470-b0fb-e94d7ed1f27c","title":"study coa!","level":"day","category":"University","date":"2026-11-08","status":"Completed","notes":"zare chrs Insha'Allah","createdAt":0,"updatedAt":0},{"id":"075afa5c-63b2-4502-b748-4754227a74f0","title":"A+ in all courses of both sems Insha'Allah","level":"year","category":"University","date":"2026-11-07","status":"In Progress","notes":"Study schedule and consistency","createdAt":0,"updatedAt":0},{"id":"4b071c82-4887-4be0-b0c0-dc5c49f0c952","title":"Phone repairs","level":"day","category":"Personal","date":"2026-11-23","status":"In Progress","notes":"Insha'Allah am gonna have money","createdAt":0,"updatedAt":0},{"id":"3f7948b9-49ae-453a-a083-ccbb5da9a771","title":"AASTU Gebeya","level":"day","category":"Assignment","date":"2026-11-07","status":"Planned","notes":"Zare mata be abby pc","createdAt":0,"updatedAt":0},{"id":"584df823-396e-437a-b181-8af371ffc110","title":"APC accounting","level":"week","category":"Weekend class","date":"2026-11-08","status":"Planned","notes":"nege class heje fetena linor slemich zgjt","createdAt":0,"updatedAt":0},{"id":"fcb49d8e-1466-45af-acc4-49523276eb65","title":"Akiba tasks","level":"day","category":"Telegram","date":"2026-11-08","status":"In Progress","notes":"Please finish tasks as much as u can","createdAt":0,"updatedAt":0},{"id":"00cd4ed5-56a4-4215-a438-5d4867d42499","title":"AWS Idea night","level":"day","category":"Club","date":"2026-11-11","status":"Missed","notes":"Food organizer","createdAt":0,"updatedAt":0},{"id":"fcb53f52-067e-4d31-b5b1-fcea2e9589ef","title":"study coa!","level":"day","category":"University","date":"2026-11-07","status":"Completed","notes":"Segno exam lihon ychalal please","createdAt":0,"updatedAt":0}];
+const now=new Date(),today=fmt(now);let db=read(),view="all",images=[];
+function fmt(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+function read(){try{let x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.plans))return {plans:x.plans,journals:x.journals||[]};let old=JSON.parse(localStorage.getItem("whatsOnMyPlate.v1"));if(Array.isArray(old))return {plans:old,journals:[]}}catch(e){}return {plans:seed,journals:[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert("Browser storage is full. Remove some pictures or export a backup.")}}
+function id(){return crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()}
+function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function date(s){if(!s)return "";let d=new Date(s+"T00:00:00");return isNaN(d)?s:d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}
+function toast(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200)}
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));$("plate").hidden=b.dataset.tab!=="plate";$("wiki").hidden=b.dataset.tab!=="wiki";if(! $("wiki").hidden)drawJournals()});
+function weekStart(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-(x.getDay()+6)%7);return x}
+function fits(p){if(view==="all")return true;let d=p.date||"";if(view==="year")return d.slice(0,4)===String(now.getFullYear());if(view==="month")return d.slice(0,7)===today.slice(0,7);if(view==="day")return d===today;if(view==="week"){let a=weekStart(now),b=new Date(a);b.setDate(b.getDate()+6);let t=new Date((d.length===4?d+"-01-01":d.length===7?d+"-01":d)+"T00:00:00");return t>=a&&t<=b}return true}
+function drawPlans(){let done=db.plans.filter(p=>p.status==="Completed").length;$("total").textContent=db.plans.length;$("active").textContent=db.plans.filter(p=>p.status==="In Progress").length;$("done").textContent=done;$("percent").textContent=db.plans.length?Math.round(done/db.plans.length*100)+"%":"0%";
+let q=$("planSearch").value.toLowerCase(),cat=$("cat").value,st=$("status").value,labels={all:"Everything on your plate",year:"This year's plate",month:"This month's plate",week:"This week's plate",day:"Today's plate"};$("planHeading").textContent=labels[view];
+let list=db.plans.filter(fits).filter(p=>(cat==="all"||p.category===cat)&&(st==="all"||p.status===st)&&(!q||`${p.title} ${p.notes||""} ${p.category}`.toLowerCase().includes(q))).sort((a,b)=>(a.date||"").localeCompare(b.date||""));
+$("plans").innerHTML=list.map(p=>`<article class="plan ${p.status==="Completed"?"completed":""}"><span class="accent"></span><div><div><b class="ptitle">${esc(p.title)}</b> <span class="pill status-${p.status.toLowerCase().replaceAll(" ","-")}">${esc(p.status)}</span></div><div class="meta">${esc(date(p.date))} · ${esc(p.level)} · ${esc(p.category)}</div>${p.notes?`<div class="meta">${esc(p.notes)}</div>`:""}</div><div class="plan-actions"><button data-edit="${esc(p.id)}">Edit</button><button data-del="${esc(p.id)}">Delete</button></div></article>`).join("");$("planEmpty").hidden=!!list.length}
+document.querySelectorAll("#views button").forEach(b=>b.onclick=()=>{view=b.dataset.view;document.querySelectorAll("#views button").forEach(x=>x.classList.toggle("chosen",x===b));drawPlans()});
+["planSearch","cat","status"].forEach(x=>$(x).addEventListener(x==="planSearch"?"input":"change",drawPlans));
+function openPlan(p){$("planForm").reset();$("pid").value=p?.id||"";$("planModalTitle").textContent=p?"Edit plan":"Add a plan";$("ptitle").value=p?.title||"";$("plevel").value=p?.level||"day";$("pcat").value=p?.category||"University";$("pdate").value=p?.date||today;$("pstatus").value=p?.status||"Planned";$("pnotes").value=p?.notes||"";$("planModal").showModal()}
+$("addPlan").onclick=()=>openPlan();$("planForm").onsubmit=e=>{e.preventDefault();let key=$("pid").value,old=db.plans.find(p=>p.id===key),p={id:key||id(),title:$("ptitle").value.trim(),level:$("plevel").value,category:$("pcat").value,date:$("pdate").value,status:$("pstatus").value,notes:$("pnotes").value,createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};db.plans=key?db.plans.map(x=>x.id===key?p:x):[p,...db.plans];save();$("planModal").close();drawPlans();toast("Plan saved")};
+$("plans").onclick=e=>{let b=e.target.closest("button");if(!b)return;let p=db.plans.find(x=>x.id===(b.dataset.edit||b.dataset.del));if(!p)return;if(b.dataset.edit)openPlan(p);else if(confirm("Delete this plan?")){db.plans=db.plans.filter(x=>x.id!==p.id);save();drawPlans()}};
+function openJournal(j){$("journalForm").reset();$("jid").value=j?.id||"";$("journalModalTitle").textContent=j?"Edit WikiLy page":"New WikiLy entry";$("jtitle").value=j?.title||"";$("jdate").value=j?.date||today;$("theme").value=j?.theme||"paper";$("body").value=j?.body||"";images=(j?.images||[]).slice();preview();$("links").innerHTML=db.plans.map(p=>`<option value="${esc(p.id)}">${esc(p.title)} · ${esc(date(p.date))}</option>`).join("");(j?.planIds||[]).forEach(v=>{let o=[...$("links").options].find(x=>x.value===v);if(o)o.selected=true});$("journalModal").showModal()}
+function preview(){$("photoPreview").innerHTML=images.map((src,i)=>`<span><img src="${src}"><button type="button" data-img="${i}">Remove</button></span>`).join("")}
+$("photoPreview").onclick=e=>{let b=e.target.closest("[data-img]");if(b){images.splice(+b.dataset.img,1);preview()}}
+async function imageData(file){if(!file.type.startsWith("image/"))throw Error("Choose image files only.");if(file.size>12*1024*1024)throw Error("Each image must be under 12 MB.");let u=URL.createObjectURL(file);try{let im=await new Promise((ok,no)=>{let x=new Image();x.onload=()=>ok(x);x.onerror=no;x.src=u});let k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.7)}finally{URL.revokeObjectURL(u)}}
+$("newEntry").onclick=$("firstEntry").onclick=()=>openJournal();
+$("journalForm").onsubmit=async e=>{e.preventDefault();let btn=$("journalForm").querySelector(".primary");btn.disabled=true;try{for(let f of $("photos").files)images.push(await imageData(f));let key=$("jid").value,old=db.journals.find(x=>x.id===key),j={id:key||id(),title:$("jtitle").value.trim()||"Untitled page",date:$("jdate").value,theme:$("theme").value,body:$("body").value,images,planIds:[...$("links").selectedOptions].map(x=>x.value),createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};db.journals=key?db.journals.map(x=>x.id===key?j:x):[j,...db.journals];save();$("journalModal").close();drawJournals();toast("WikiLy page saved")}catch(err){alert(err.message||"Could not save. Browser storage may be full.")}finally{btn.disabled=false}};
+function drawJournals(){let q=$("journalSearch").value.toLowerCase(),list=db.journals.filter(j=>(j.title+" "+j.body).toLowerCase().includes(q));list.sort((a,b)=>$("sort").value==="new"?(b.date||"").localeCompare(a.date||""):(a.date||"").localeCompare(b.date||""));$("entries").innerHTML=list.map(j=>`<article class="entry ${esc(j.theme)}" data-open="${esc(j.id)}"><small class="date">${esc(date(j.date))} · WIKILY</small><h3>${esc(j.title)}</h3><div class="excerpt">${esc(j.body||"A page with no words yet.")}</div><div class="entryfoot"><span>${j.images?.length||0} image(s) · ${(j.planIds||[]).length} linked plan(s)</span><button data-jdel="${esc(j.id)}">Delete</button></div></article>`).join("");$("journalEmpty").hidden=!!list.length}
+$("entries").onclick=e=>{let del=e.target.closest("[data-jdel]");if(del){e.stopPropagation();if(confirm("Delete this journal page?")){db.journals=db.journals.filter(j=>j.id!==del.dataset.jdel);save();drawJournals()}return}let card=e.target.closest("[data-open]");if(card)openJournal(db.journals.find(j=>j.id===card.dataset.open))};
+$("journalSearch").oninput=drawJournals;$("sort").onchange=drawJournals;
+function backup(){let obj={app:"What's on my plate + WikiLy",version:2,exportedAt:new Date().toISOString(),plans:db.plans,journals:db.journals},blob=new Blob([JSON.stringify(obj,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="my-plate-wikily-backup.json";a.click();URL.revokeObjectURL(url);toast("Backup downloaded")}
+function restore(obj){let plans=Array.isArray(obj)?obj:obj?.plans,journals=Array.isArray(obj?.journals)?obj.journals:[];if(!Array.isArray(plans))throw Error("Backup needs a plans array.");if(confirm(`Replace current data with ${plans.length} plans and ${journals.length} journal entries?`)){db={plans,journals};save();drawPlans();drawJournals();toast("Backup restored")}}
+$("backup").onclick=backup;$("restore").onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{restore(JSON.parse(r.result))}catch(x){alert(x.message||"Invalid backup")}e.target.value=""};r.readAsText(f)};
+$("pasteOpen").onclick=()=>$("pasteModal").showModal();$("pasteForm").onsubmit=e=>{e.preventDefault();try{restore(JSON.parse($("backupText").value));$("pasteModal").close()}catch(x){alert(x.message||"Invalid JSON")}};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$ (b.dataset.close).close());
+if("serviceWorker"in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
+drawPlans();drawJournals();
