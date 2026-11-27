@@ -1,12 +1,12 @@
 {
-  "name": "What's on my plate?",
+  "name": "What's on my plate? \u2014 WikiLy",
   "short_name": "My Plate",
-  "description": "A calm little place to keep track of your plans.",
+  "description": "Plans, progress and personal journal pages.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f3eb",
-  "theme_color": "#f5f3eb",
+  "background_color": "#f4f2eb",
+  "theme_color": "#f4f2eb",
   "icons": [
     {
       "src": "icon.svg",
