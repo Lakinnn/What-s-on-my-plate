@@ -1,5 +1,5 @@
 {
-  "name": "What's on my plate? \u2014 WikiLy",
+  "name": "What's on my plate? — WikiLy",
   "short_name": "My Plate",
   "description": "Plans, progress and personal journal pages.",
   "start_url": "./",
@@ -9,10 +9,16 @@
   "theme_color": "#f4f2eb",
   "icons": [
     {
-      "src": "icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
