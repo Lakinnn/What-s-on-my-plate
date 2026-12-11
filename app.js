@@ -1,173 +1,58 @@
-const STORAGE_KEY = "whatsOnMyPlate.v1";
-const $ = (id) => document.getElementById(id);
-const today = new Date();
-const isoToday = localDate(today);
-let plans = loadPlans();
-let currentView = "all";
-let deferredInstallPrompt = null;
-
-function localDate(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth()+1).padStart(2,"0");
-  const d = String(date.getDate()).padStart(2,"0");
-  return `${y}-${m}-${d}`;
-}
-function loadPlans() {
-  try { const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(saved) ? saved : []; }
-  catch { return []; }
-}
-function savePlans() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(plans));
-  render();
-}
-function uid() { return (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`); }
-function dateLabel(value, level) {
-  if (!value) return "";
-  if (level === "year") return value.slice(0,4);
-  if (level === "month") {
-    const [y,m] = value.split("-");
-    return new Date(Number(y),Number(m)-1,1).toLocaleDateString(undefined,{month:"long",year:"numeric"});
-  }
-  const d = new Date(`${value}T00:00:00`);
-  return d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
-}
-function weekStart(date) {
-  const d = new Date(date); d.setHours(0,0,0,0);
-  const day = d.getDay(); d.setDate(d.getDate() - ((day + 6) % 7)); return d;
-}
-function inCurrentView(plan) {
-  const d = plan.date || "";
-  if (currentView === "all") return true;
-  if (currentView === "year") return plan.level === "year" ? d.slice(0,4) === String(today.getFullYear()) : d.slice(0,4) === String(today.getFullYear());
-  if (currentView === "month") return d.slice(0,7) === isoToday.slice(0,7);
-  if (currentView === "day") return d === isoToday;
-  if (currentView === "week") {
-    const start = weekStart(today); const end = new Date(start); end.setDate(end.getDate()+6);
-    const target = new Date(`${d.length===4?d+"-01-01":d.length===7?d+"-01":d}T00:00:00`);
-    return !Number.isNaN(target.getTime()) && target >= start && target <= end;
-  }
-  return true;
-}
-function filteredPlans() {
-  const query = $("searchInput").value.trim().toLowerCase();
-  const category = $("categoryFilter").value;
-  const status = $("statusFilter").value;
-  return plans.filter(p => inCurrentView(p))
-    .filter(p => category === "all" || p.category === category)
-    .filter(p => status === "all" || p.status === status)
-    .filter(p => !query || `${p.title} ${p.notes||""} ${p.category}`.toLowerCase().includes(query))
-    .sort((a,b) => (a.date||"").localeCompare(b.date||"") || (b.createdAt||0)-(a.createdAt||0));
-}
-function escapeHTML(value="") {
-  return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-function render() {
-  $("totalCount").textContent = plans.length;
-  $("activeCount").textContent = plans.filter(p=>p.status==="In Progress").length;
-  $("doneCount").textContent = plans.filter(p=>p.status==="Completed").length;
-  $("progressPercent").textContent = `${plans.length ? Math.round(plans.filter(p=>p.status==="Completed").length/plans.length*100) : 0}%`;
-  const names = {all:"Everything on your plate",year:"This year's plate",month:"This month's plate",week:"This week's plate",day:"Today's plate"};
-  $("listTitle").textContent = names[currentView];
-  const list = filteredPlans();
-  $("resultCount").textContent = `${list.length} ${list.length===1?"plan":"plans"}`;
-  $("plansList").innerHTML = list.map(p => `
-    <article class="plan-card ${p.status==="Completed"?"completed":""}">
-      <span class="plan-accent"></span>
-      <div class="plan-main">
-        <div class="plan-topline"><span class="plan-title">${escapeHTML(p.title)}</span><span class="pill status-${p.status.toLowerCase().replaceAll(" ","-")}">${escapeHTML(p.status)}</span></div>
-        <div class="plan-meta"><span>◷ ${escapeHTML(dateLabel(p.date,p.level))}</span><span>▦ ${escapeHTML(p.level[0].toUpperCase()+p.level.slice(1))}</span><span>• ${escapeHTML(p.category)}</span></div>
-        ${p.notes ? `<p class="plan-notes">${escapeHTML(p.notes)}</p>` : ""}
-      </div>
-      <div class="plan-actions">
-        <button class="small-button" data-action="edit" data-id="${escapeHTML(p.id)}">Edit</button>
-        <button class="small-button" data-action="delete" data-id="${escapeHTML(p.id)}">Delete</button>
-      </div>
-    </article>`).join("");
-  $("emptyState").classList.toggle("show", list.length===0);
-  $("plansList").style.display = list.length ? "grid" : "none";
-}
-function openDialog(plan=null) {
-  $("planForm").reset();
-  $("planId").value = plan?.id || "";
-  $("dialogTitle").textContent = plan ? "Edit your plan" : "Add to my plate";
-  $("planTitle").value = plan?.title || "";
-  $("planLevel").value = plan?.level || "day";
-  $("planCategory").value = plan?.category || "University";
-  $("planDate").value = plan?.date || isoToday;
-  $("planStatus").value = plan?.status || "Planned";
-  $("planNotes").value = plan?.notes || "";
-  $("planDialog").showModal();
-  $("planTitle").focus();
-}
-function closeDialog() { $("planDialog").close(); }
-function toast(message) {
-  $("toast").textContent = message; $("toast").classList.add("show");
-  setTimeout(()=>$("toast").classList.remove("show"),2300);
-}
-function saveForm(event) {
-  event.preventDefault();
-  const id = $("planId").value;
-  const old = plans.find(p=>p.id===id);
-  const plan = {
-    id: id || uid(), title: $("planTitle").value.trim(), level: $("planLevel").value,
-    category: $("planCategory").value, date: $("planDate").value,
-    status: $("planStatus").value, notes: $("planNotes").value.trim(),
-    createdAt: old?.createdAt || Date.now(), updatedAt: Date.now()
-  };
-  if (!plan.title || !plan.date) return;
-  plans = id ? plans.map(p=>p.id===id?plan:p) : [plan,...plans];
-  localStorage.setItem(STORAGE_KEY,JSON.stringify(plans));
-  closeDialog(); render(); toast(id ? "Plan updated." : "Added to your plate.");
-}
-function exportBackup() {
-  const data = {app:"What's on my plate",version:1,exportedAt:new Date().toISOString(),plans};
-  const blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
-  const url = URL.createObjectURL(blob); const a = document.createElement("a");
-  a.href=url; a.download=`whats-on-my-plate-backup-${isoToday}.json`; a.click(); URL.revokeObjectURL(url);
-  toast("Backup downloaded.");
-}
-function importBackup(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(reader.result);
-      const incoming = Array.isArray(parsed) ? parsed : parsed.plans;
-      if (!Array.isArray(incoming) || !incoming.every(p=>p && typeof p.title==="string" && p.date)) throw new Error("Invalid backup");
-      if (!confirm(`Restore ${incoming.length} plans? This replaces the plans currently saved in this browser.`)) return;
-      plans = incoming; savePlans(); toast("Backup restored.");
-    } catch { alert("That file doesn't look like a valid What's on my plate backup."); }
-    $("importInput").value = "";
-  };
-  reader.readAsText(file);
-}
-$("todayLabel").textContent = today.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"}).toUpperCase();
-$("addPlanBtn").addEventListener("click",()=>openDialog());
-$("emptyAddBtn").addEventListener("click",()=>openDialog());
-$("closeDialog").addEventListener("click",closeDialog);
-$("cancelDialog").addEventListener("click",closeDialog);
-$("planForm").addEventListener("submit",saveForm);
-document.querySelectorAll(".view-tab").forEach(btn=>btn.addEventListener("click",()=>{
-  currentView=btn.dataset.view;
-  document.querySelectorAll(".view-tab").forEach(b=>{b.classList.toggle("active",b===btn);b.setAttribute("aria-selected",String(b===btn));});
-  render();
-}));
-["searchInput","categoryFilter","statusFilter"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",render));
-$("plansList").addEventListener("click",event=>{
-  const btn=event.target.closest("button[data-action]"); if(!btn)return;
-  const plan=plans.find(p=>p.id===btn.dataset.id); if(!plan)return;
-  if(btn.dataset.action==="edit") openDialog(plan);
-  if(btn.dataset.action==="delete" && confirm(`Delete "${plan.title}"?`)) {plans=plans.filter(p=>p.id!==plan.id);savePlans();toast("Plan deleted.");}
-});
-$("exportBtn").addEventListener("click",exportBackup);
-$("importInput").addEventListener("change",e=>{if(e.target.files[0])importBackup(e.target.files[0]);});
-window.addEventListener("beforeinstallprompt",event=>{
-  event.preventDefault();deferredInstallPrompt=event;$("installBtn").hidden=false;
-});
-$("installBtn").addEventListener("click",async()=>{
-  if(!deferredInstallPrompt)return;deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;deferredInstallPrompt=null;$("installBtn").hidden=true;
-});
-if("serviceWorker" in navigator && location.protocol!=="file:") {
-  window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("PWA offline setup:",err)));
-}
-render();
+const $=id=>document.getElementById(id),KEY="plateWiki.v1",seed=[{"id":"d7d1705d-e730-4506-8788-6f213f0d899e","title":"retainer at nesri","level":"day","category":"Personal","date":"2026-11-23","status":"Planned","notes":"begize lhidd","createdAt":0,"updatedAt":0},{"id":"a93888f6-415a-4e49-8d2d-a05521e04852","title":"buying dresses and hijab Insha'Allah","level":"month","category":"Personal","date":"2026-11-21","status":"Planned","notes":"gotta wear new clothes Insha'Allah","createdAt":0,"updatedAt":0},{"id":"5beac18f-5327-408b-8df0-fefaf7cccffd","title":"Hijabi coder","level":"week","category":"University","date":"2026-11-21","status":"In Progress","notes":"Plot something , make it real and post it","createdAt":0,"updatedAt":0},{"id":"d8bd6446-de32-45b7-b9d1-81a1d207ca91","title":"C Fun trip","level":"week","category":"University","date":"2026-12-02","status":"Planned","notes":"Plan all steps with mates and make it happen Insha'Allah","createdAt":0,"updatedAt":0},{"id":"9c7008c0-d392-4583-afe0-8c394266fed1","title":"ip exam preparation","level":"day","category":"University","date":"2026-11-19","status":"Completed","notes":"Ip dfn Insha'Allah, start tnat","createdAt":0,"updatedAt":0},{"id":"4aae67fb-3bdc-413d-9f13-0b841fed4637","title":"Study DSA, OOP, SAM, IP and COA","level":"day","category":"University","date":"2026-11-10","status":"In Progress","notes":"Be consistent and start small keza at time of exams we'll chill Insha'Allah","createdAt":0,"updatedAt":0},{"id":"7cc65e4a-5047-4d4c-828b-1ad25d31a4d7","title":"AASTU Gebeya","level":"day","category":"Assignment","date":"2026-11-10","status":"In Progress","notes":"Yefetene Css and Html asamro commit","createdAt":0,"updatedAt":0},{"id":"1e118bae-c5a9-43d6-a5ee-ab062fa75f51","title":"Ras Game OOP","level":"day","category":"Assignment","date":"2026-11-10","status":"In Progress","notes":"OOP yabede game on hand after a week from today","createdAt":0,"updatedAt":0},{"id":"f17b0a8b-7516-4470-b0fb-e94d7ed1f27c","title":"study coa!","level":"day","category":"University","date":"2026-11-08","status":"Completed","notes":"zare chrs Insha'Allah","createdAt":0,"updatedAt":0},{"id":"075afa5c-63b2-4502-b748-4754227a74f0","title":"A+ in all courses of both sems Insha'Allah","level":"year","category":"University","date":"2026-11-07","status":"In Progress","notes":"Study schedule and consistency","createdAt":0,"updatedAt":0},{"id":"4b071c82-4887-4be0-b0c0-dc5c49f0c952","title":"Phone repairs","level":"day","category":"Personal","date":"2026-11-23","status":"In Progress","notes":"Insha'Allah am gonna have money","createdAt":0,"updatedAt":0},{"id":"3f7948b9-49ae-453a-a083-ccbb5da9a771","title":"AASTU Gebeya","level":"day","category":"Assignment","date":"2026-11-07","status":"Planned","notes":"Zare mata be abby pc","createdAt":0,"updatedAt":0},{"id":"584df823-396e-437a-b181-8af371ffc110","title":"APC accounting","level":"week","category":"Weekend class","date":"2026-11-08","status":"Planned","notes":"nege class heje fetena linor slemich zgjt","createdAt":0,"updatedAt":0},{"id":"fcb49d8e-1466-45af-acc4-49523276eb65","title":"Akiba tasks","level":"day","category":"Telegram","date":"2026-11-08","status":"In Progress","notes":"Please finish tasks as much as u can","createdAt":0,"updatedAt":0},{"id":"00cd4ed5-56a4-4215-a438-5d4867d42499","title":"AWS Idea night","level":"day","category":"Club","date":"2026-11-11","status":"Missed","notes":"Food organizer","createdAt":0,"updatedAt":0},{"id":"fcb53f52-067e-4d31-b5b1-fcea2e9589ef","title":"study coa!","level":"day","category":"University","date":"2026-11-07","status":"Completed","notes":"Segno exam lihon ychalal please","createdAt":0,"updatedAt":0}];
+const today=fmt(new Date());let db=read(),view="all",weekAnchor=weekStart(new Date()),currentNote=null,noteFiles=[],noteObjectUrls=[];
+function fmt(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+function read(){try{let x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.plans))return {plans:x.plans,journals:x.journals||[],events:x.events||[],notes:x.notes||[]};let old=JSON.parse(localStorage.getItem("whatsOnMyPlate.v1"));if(Array.isArray(old))return {plans:old,journals:[],events:[],notes:[]};if(old&&Array.isArray(old.plans))return {plans:old.plans,journals:old.journals||[],events:old.events||[],notes:old.notes||[]}}catch(e){}return {plans:seed,journals:[],events:[],notes:[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert("Browser storage is full. Export a backup and remove large content.")}}
+function id(){return crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()}
+function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function date(s){if(!s)return "";let d=new Date(s+"T00:00:00");return isNaN(d)?s:d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})}
+function toast(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2200)}
+function weekStart(d){let x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-(x.getDay()+6)%7);return x}
+function addDays(d,n){let x=new Date(d);x.setDate(x.getDate()+n);return x}
+function openTab(tab){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab));["plate","calendar","wiki"].forEach(x=>$(x).hidden=x!==tab);if(tab==="calendar")drawCalendar();if(tab==="wiki")drawNotes()}
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>openTab(b.dataset.tab));
+// My Plate
+function fits(p){if(view==="all")return true;let d=p.date||"";if(view==="year")return d.slice(0,4)===String(new Date().getFullYear());if(view==="month")return d.slice(0,7)===today.slice(0,7);if(view==="day")return d===today;if(view==="week"){let a=weekStart(new Date()),b=addDays(a,6),t=new Date((d.length===4?d+"-01-01":d.length===7?d+"-01":d)+"T00:00:00");return t>=a&&t<=b}return true}
+function drawPlans(){let done=db.plans.filter(p=>p.status==="Completed").length;$("total").textContent=db.plans.length;$("active").textContent=db.plans.filter(p=>p.status==="In Progress").length;$("done").textContent=done;$("percent").textContent=db.plans.length?Math.round(done/db.plans.length*100)+"%":"0%";let q=$("planSearch").value.toLowerCase(),cat=$("cat").value,st=$("status").value,labels={all:"Everything on your plate",year:"This year's plate",month:"This month's plate",week:"This week's plate",day:"Today's plate"};$("planHeading").textContent=labels[view];let list=db.plans.filter(fits).filter(p=>(cat==="all"||p.category===cat)&&(st==="all"||p.status===st)&&(!q||`${p.title} ${p.notes||""} ${p.category}`.toLowerCase().includes(q))).sort((a,b)=>(a.date||"").localeCompare(b.date||""));$("plans").innerHTML=list.map(p=>`<article class="plan ${p.status==="Completed"?"completed":""}"><span class="accent"></span><div><div><b class="ptitle">${esc(p.title)}</b> <span class="pill status-${p.status.toLowerCase().replaceAll(" ","-")}">${esc(p.status)}</span></div><div class="meta">${esc(date(p.date))} · ${esc(p.level)} · ${esc(p.category)}</div>${p.notes?`<div class="meta">${esc(p.notes)}</div>`:""}</div><div class="plan-actions"><button data-edit="${esc(p.id)}">Edit</button><button data-del="${esc(p.id)}">Delete</button></div></article>`).join("");$("planEmpty").hidden=!!list.length}
+document.querySelectorAll("#views button").forEach(b=>b.onclick=()=>{view=b.dataset.view;document.querySelectorAll("#views button").forEach(x=>x.classList.toggle("chosen",x===b));drawPlans()});["planSearch","cat","status"].forEach(x=>$(x).addEventListener(x==="planSearch"?"input":"change",drawPlans));
+function openPlan(p){$("planForm").reset();$("pid").value=p?.id||"";$("planModalTitle").textContent=p?"Edit plan":"Add a plan";$("ptitle").value=p?.title||"";$("plevel").value=p?.level||"day";$("pcat").value=p?.category||"University";$("pdate").value=p?.date||today;$("pstatus").value=p?.status||"Planned";$("pnotes").value=p?.notes||"";$("planModal").showModal()}
+$("addPlan").onclick=()=>openPlan();$("planForm").onsubmit=e=>{e.preventDefault();let key=$("pid").value,old=db.plans.find(p=>p.id===key),p={id:key||id(),title:$("ptitle").value.trim(),level:$("plevel").value,category:$("pcat").value,date:$("pdate").value,status:$("pstatus").value,notes:$("pnotes").value,createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};db.plans=key?db.plans.map(x=>x.id===key?p:x):[p,...db.plans];save();$("planModal").close();drawPlans();toast("Plan saved")};
+$("plans").onclick=e=>{let b=e.target.closest("button");if(!b)return;let p=db.plans.find(x=>x.id===(b.dataset.edit||b.dataset.del));if(!p)return;if(b.dataset.edit)openPlan(p);else if(confirm("Delete this plan?")){db.plans=db.plans.filter(x=>x.id!==p.id);save();drawPlans()}};
+// Calendar: weekly recurring rules + dated events, rendered on a 5am–5am clock.
+const dayNames=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+function eventOccurs(ev,dateStr,weekday){if(ev.repeat)return (ev.days||[]).includes(weekday);return ev.date===dateStr}
+function timeMinutes(t){let [h,m]=t.split(":").map(Number);return h*60+m}
+function eventPosition(ev){let s=timeMinutes(ev.start),e=timeMinutes(ev.end);if(s<300){s+=1440;e+=1440}else if(e<=s)e+=1440;return {top:(s-300)/60*40,height:Math.max(28,(e-s)/60*40),duration:e-s}}
+function drawCalendar(){let end=addDays(weekAnchor,6);$("weekLabel").textContent=`${date(fmt(weekAnchor))} — ${date(fmt(end))}`;let html="";for(let i=0;i<7;i++){let d=addDays(weekAnchor,i),ds=fmt(d),items=db.events.filter(ev=>eventOccurs(ev,ds,i)).sort((a,b)=>timeMinutes(a.start)-timeMinutes(b.start));html+=`<div class="day-col"><div class="day-head"><b>${dayNames[i]}</b><small>${d.toLocaleDateString(undefined,{day:"numeric",month:"short"})}</small></div><div class="day-track">${Array.from({length:24},(_,h)=>`<span class="hour-mark" style="top:${h*40}px"><small>${String((h+5)%24).padStart(2,"0")}:00</small></span>`).join("")}${items.map(ev=>{let p=eventPosition(ev);return `<button class="cal-event ${esc(ev.category)}" data-event="${esc(ev.id)}" style="top:${p.top}px;height:${p.height}px"><strong>${esc(ev.title)}</strong><small>${esc(ev.start)}–${esc(ev.end)}</small></button>`}).join("")}</div></div>`}$("weekGrid").innerHTML=html}
+$("prevWeek").onclick=()=>{weekAnchor=addDays(weekAnchor,-7);drawCalendar()};$("nextWeek").onclick=()=>{weekAnchor=addDays(weekAnchor,7);drawCalendar()};$("todayWeek").onclick=()=>{weekAnchor=weekStart(new Date());drawCalendar()};
+function openEvent(ev){$("eventForm").reset();$("eid").value=ev?.id||"";$("eventTitle").textContent=ev?"Edit calendar event":"Add calendar event";$("etitle").value=ev?.title||"";$("estart").value=ev?.start||"08:00";$("eend").value=ev?.end||"09:00";$("ecat").value=ev?.category||"study";$("edate").value=ev?.date||fmt(weekAnchor);$("enotes").value=ev?.notes||"";$("erepeat").checked=!!ev?.repeat;document.querySelectorAll(".day-check").forEach(c=>c.checked=(ev?.days||[]).includes(+c.value));$("dayChecks").hidden=!$("erepeat").checked;$("deleteEvent").hidden=!ev;$("eventModal").showModal()}
+$("erepeat").onchange=()=>$("dayChecks").hidden=!$("erepeat").checked;$("addEvent").onclick=()=>openEvent();$("weekGrid").onclick=e=>{let b=e.target.closest("[data-event]");if(b)openEvent(db.events.find(x=>x.id===b.dataset.event))};
+$("eventForm").onsubmit=e=>{e.preventDefault();let start=$("estart").value,end=$("eend").value;if(start===end){alert("Start and end times cannot be the same.");return}let repeat=$("erepeat").checked,days=[...document.querySelectorAll(".day-check:checked")].map(x=>+x.value);if(repeat&&!days.length){alert("Choose at least one weekday.");return}if(!repeat&&!$("edate").value){alert("Choose a date for this event.");return}let key=$("eid").value,ev={id:key||id(),title:$("etitle").value.trim(),start,end,category:$("ecat").value,repeat,days:repeat?days:[],date:repeat?"":$("edate").value,notes:$("enotes").value};db.events=key?db.events.map(x=>x.id===key?ev:x):[...db.events,ev];save();$("eventModal").close();drawCalendar();toast("Calendar event saved")};
+$("deleteEvent").onclick=()=>{let key=$("eid").value;if(key&&confirm("Delete this calendar event?")){db.events=db.events.filter(x=>x.id!==key);save();$("eventModal").close();drawCalendar();toast("Event deleted")}};
+$("routineBtn").onclick=()=>{if(db.events.length&&!confirm("Add the starter routine alongside your existing events?"))return;let daily=[{title:"Fajr + morning prayer",start:"05:00",end:"06:00",category:"deen",days:[0,1,2,3,4,5,6]},{title:"Revise yesterday's class + get ready",start:"06:00",end:"08:00",category:"study",days:[0,1,2,3,4,5,6]},{title:"Dhuhr + lunch",start:"13:00",end:"14:00",category:"deen",days:[0,1,2,3,4,5,6]},{title:"Study / revise / rest",start:"14:00",end:"15:30",category:"study",days:[0,1,2,3,4,5,6]},{title:"Asr + prepare for tutoring",start:"16:00",end:"17:00",category:"deen",days:[0,1,2,3,4,5,6]},{title:"Tutoring",start:"17:00",end:"18:10",category:"study",days:[0,2,3]},{title:"Commute / Maghrib and Isha",start:"18:20",end:"19:40",category:"deen",days:[0,1,2,3,4,5,6]},{title:"Dinner / assignment / friends / free time",start:"20:00",end:"23:00",category:"personal",days:[0,1,2,3,4,5,6]},{title:"Sleep",start:"00:30",end:"05:00",category:"rest",days:[0,1,2,3,4,5,6]},{title:"University class",start:"08:30",end:"12:30",category:"study",days:[0,1,2,3,4]}];daily.forEach(x=>db.events.push({id:id(),...x,repeat:true,date:"",notes:"Starter routine — edit days and times to match your real week."}));save();drawCalendar();toast("Starter routine added. Edit it to fit each day.")};
+// WikiLy: clean dark notebook. File binaries live in IndexedDB, not localStorage.
+let idbPromise=null;function openFilesDB(){if(idbPromise)return idbPromise;idbPromise=new Promise((resolve,reject)=>{let r=indexedDB.open("PlateWikiFiles",1);r.onupgradeneeded=()=>r.result.createObjectStore("files",{keyPath:"id"});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});return idbPromise}
+async function filePut(item){let d=await openFilesDB();return new Promise((res,rej)=>{let t=d.transaction("files","readwrite");t.objectStore("files").put(item);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+async function fileGet(fid){let d=await openFilesDB();return new Promise((res,rej)=>{let r=d.transaction("files").objectStore("files").get(fid);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function fileDelete(fid){let d=await openFilesDB();return new Promise((res,rej)=>{let t=d.transaction("files","readwrite");t.objectStore("files").delete(fid);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+function releaseUrls(){noteObjectUrls.forEach(URL.revokeObjectURL);noteObjectUrls=[]}
+function drawNotes(){let q=$("noteSearch").value.toLowerCase(),list=db.notes.filter(n=>(n.title+" "+n.body).toLowerCase().includes(q)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));$("noteList").innerHTML=list.map(n=>`<button class="note-row ${n.id===currentNote?"active":""}" data-note="${esc(n.id)}"><strong>${esc(n.title||"Untitled note")}</strong><small>${esc(date(n.date||today))} · ${(n.files||[]).length} attachment(s)</small></button>`).join("");if(!list.length)$("noteList").innerHTML='<div class="free-label">No notes yet</div>'}
+function emptyEditor(){$("noteEditor").innerHTML='<div class="note-empty"><span>▤</span><h3>Your notebook</h3><p>Choose a note or create a new one.</p><button class="note-new" id="emptyNew">＋ New note</button></div>';$("emptyNew").onclick=()=>newNote()}
+function newNote(){releaseUrls();currentNote=null;noteFiles=[];renderEditor({id:id(),title:"",body:"",date:today,files:[]},true);drawNotes()}
+async function openNote(note){releaseUrls();currentNote=note.id;noteFiles=[];for(let meta of (note.files||[])){let f=await fileGet(meta.id);if(f)noteFiles.push({...meta,blob:f.blob})}renderEditor(note,false);drawNotes()}
+function renderEditor(note,isNew){$("noteEditor").innerHTML=`<div class="note-actions"><button id="noteBack">← Notes</button><button id="deleteNote" class="delete-note">Delete note</button><span class="warning-text" id="noteSaved">${isNew?"New note":"Saved locally"}</span></div><input id="noteTitle" class="note-title" maxlength="140" placeholder="Untitled note" value="${esc(note.title||"")}"><textarea id="noteBody" class="note-body" placeholder="Start writing…">${esc(note.body||"")}</textarea><div class="note-preview" id="notePreview"></div><div class="attach-list" id="attachList"></div><div class="note-toolbar"><label>＋ Attach files<input id="noteFilesInput" type="file" multiple hidden></label><button id="saveNote" class="save-note">Save note</button></div><p class="warning-text">Notes and attachments are stored in this browser on this device. They are not encrypted, password-protected or synced. Avoid storing highly sensitive information here.</p>`;$("noteBack").onclick=()=>{currentNote=null;emptyEditor();drawNotes()};$("deleteNote").onclick=deleteCurrentNote;$("saveNote").onclick=saveCurrentNote;$("noteFilesInput").onchange=async e=>{for(let f of e.target.files){if(f.size>25*1024*1024){alert(`${f.name} is over 25 MB and was skipped.`);continue}noteFiles.push({id:id(),name:f.name,type:f.type||"application/octet-stream",size:f.size,blob:f})}e.target.value="";renderAttachments()};renderAttachments()}
+async function renderAttachments(){let previews=[],chips=[];for(let f of noteFiles){let u=URL.createObjectURL(f.blob);noteObjectUrls.push(u);if(f.type.startsWith("image/"))previews.push(`<img src="${u}" alt="${esc(f.name)}">`);else if(f.type.startsWith("video/"))previews.push(`<video src="${u}" controls></video>`);chips.push(`<span class="attach-chip">${esc(f.name)} <button data-removefile="${esc(f.id)}" title="Remove">×</button></span>`)}if($("notePreview"))$("notePreview").innerHTML=previews.join("");if($("attachList"))$("attachList").innerHTML=chips.join("")||'<span class="warning-text">No attachments</span>'}
+$("noteEditor").onclick=e=>{let b=e.target.closest("[data-removefile]");if(b){noteFiles=noteFiles.filter(f=>f.id!==b.dataset.removefile);renderAttachments()}};
+async function saveCurrentNote(){let title=$("noteTitle").value.trim()||"Untitled note",body=$("noteBody").value;try{let old=db.notes.find(n=>n.id===currentNote),files=[];for(let f of noteFiles){await filePut({id:f.id,blob:f.blob});files.push({id:f.id,name:f.name,type:f.type,size:f.size})}let n={id:currentNote||id(),title,body,date:old?.date||today,files,createdAt:old?.createdAt||Date.now(),updatedAt:Date.now()};db.notes=n.id&&db.notes.some(x=>x.id===n.id)?db.notes.map(x=>x.id===n.id?n:x):[n,...db.notes];save();currentNote=n.id;$("noteSaved").textContent="Saved locally";drawNotes();toast("Note saved")}catch(e){alert("Could not save note attachments. Browser storage may be full.")}}
+async function deleteCurrentNote(){if(!currentNote||!confirm("Delete this note and its attachments?"))return;let n=db.notes.find(x=>x.id===currentNote);for(let f of n?.files||[])await fileDelete(f.id);db.notes=db.notes.filter(x=>x.id!==currentNote);save();currentNote=null;releaseUrls();emptyEditor();drawNotes();toast("Note deleted")}
+$("newNote").onclick=()=>newNote();$("noteList").onclick=e=>{let b=e.target.closest("[data-note]");if(b){let n=db.notes.find(x=>x.id===b.dataset.note);if(n)openNote(n)}};$("noteSearch").oninput=drawNotes;
+// Migrate old WikiLy entries into notebook notes without losing their text. Images remain in the old journal backup.
+if(db.journals?.length&&!db.notes.length){db.notes=db.journals.map(j=>({id:j.id,title:j.title||"Untitled note",body:j.body||"",date:j.date||today,files:[],createdAt:j.createdAt||Date.now(),updatedAt:j.updatedAt||Date.now()}));save()}
+// JSON backup includes plans, events, notes, and old journal text. Attachments are stored separately in IndexedDB.
+function backup(){let obj={app:"What's on my plate",version:3,exportedAt:new Date().toISOString(),plans:db.plans,events:db.events,notes:db.notes,journals:db.journals};let blob=new Blob([JSON.stringify(obj,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="whats-on-my-plate-backup.json";a.click();URL.revokeObjectURL(url);toast("Backup downloaded (attachment files are stored separately)")}
+function restore(obj){let plans=Array.isArray(obj)?obj:obj?.plans;if(!Array.isArray(plans))throw Error("Backup needs a plans array.");if(confirm("Replace current plans, calendar events and notes with this backup?")){db={plans,journals:obj.journals||[],events:obj.events||[],notes:obj.notes||[]};save();drawPlans();drawCalendar();drawNotes();toast("Backup restored")}}
+$("backup").onclick=backup;$("restore").onchange=e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{restore(JSON.parse(r.result))}catch(x){alert(x.message||"Invalid backup")}e.target.value=""};r.readAsText(f)};
+$("pasteOpen").onclick=()=>$("pasteModal").showModal();$("pasteForm").onsubmit=e=>{e.preventDefault();try{restore(JSON.parse($("backupText").value));$("pasteModal").close()}catch(x){alert(x.message||"Invalid JSON")}};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+if("serviceWorker"in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));
+drawPlans();drawCalendar();drawNotes();emptyEditor();
